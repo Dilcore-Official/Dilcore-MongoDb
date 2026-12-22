@@ -81,7 +81,7 @@ flowchart TD
 | Gate | Blocks | Criteria |
 |------|--------|----------|
 | Decisions | Package / API implementation | M0/M1 naming, SemVer, license, Dependabot, Serena baseline |
-| Preview | `2.0.0-alpha` | Correctness, DI isolation, JSON fidelity, transaction safety, cursor lifecycle, failover without a host restart, indexes for runtime namespaces |
+| Preview | `2.0.0-alpha` | Correctness, DI isolation, JSON fidelity, transaction safety, cursor lifecycle, failover without a host restart, binding-prefix provisioning, indexes for runtime namespaces |
 | GA | `2.0.0` | All M2–M8 and M3.5 exit criteria, Context7, skill, samples, migration docs |
 
 ---
