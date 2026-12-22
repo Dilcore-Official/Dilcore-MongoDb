@@ -6,7 +6,7 @@ This document is the product roadmap. Implementation work is tracked as GitHub i
 **Repository:** [Dilcore-Official/Dilcore-MongoDb](https://github.com/Dilcore-Official/Dilcore-MongoDb)  
 **Issues filter:** [label:roadmap](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues?q=is%3Aissue+label%3Aroadmap)  
 **GitHub Project:** see [GitHub tracking](#github-tracking)  
-**Status:** M3 MongoDB production, JSON, and transactions implemented across stacked branches `#18`–`#23` (correctness, JSON adapters, provisioning, transactions, integration matrix). M5 [#28](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/28) build gates (`global.json`, public API analyzer, XML docs, warnings-as-errors, format check) are implemented on this branch. M5 [#29](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/29) consolidates tests on NUnit + Shouldly with shared `test/TestSupport`, Arrange / Act / Assert, package-content tests, and a packed-consumer check.
+**Status:** M3 MongoDB production, JSON, and transactions implemented across stacked branches `#18`–`#23` (correctness, JSON adapters, provisioning, transactions, integration matrix). M5 [#28](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/28) build gates (`global.json`, public API analyzer, XML docs, warnings-as-errors, format check) are implemented on this branch. M5 [#29](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/29) consolidates tests on NUnit + Shouldly with shared `test/TestSupport`, Arrange / Act / Assert, package-content tests, and a packed-consumer check. M3.5 [#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124)–[#126](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/126) is planned: replica-set failover without a host restart, indexes for namespaces resolved at runtime, and the binding-level prefix bug in the provisioner.
 
 ---
 
@@ -58,16 +58,20 @@ flowchart TD
   M2 --> M2_6[M2.6 Configurable Serialization Conventions]
   M2_5 --> M3[M3 MongoDB Production JSON Transactions]
   M2_6 --> M3
+  M3 --> M3_5[M3.5 Resilience and Tenant Provisioning]
   M3 --> M4[M4 Streaming]
   M3 --> M5[M5 Quality and Packaging]
   M4 --> M5
   M3 --> M6[M6 Observability]
+  M3_5 --> M6
   M5 --> M6
   M3 --> M7[M7 AI and Vector Search]
+  M3_5 --> M7
   M6 --> M8[M8 Docs Context7 Repository AI]
   M7 --> M8
   M5 --> M8
-  M8 --> M9[M9 Preview and GA]
+  M3_5 --> M9[M9 Preview and GA]
+  M8 --> M9
   M6 -.-> M10[M10 Aspire Support - Investigation]
   M9 --> Post[Post-v2 Maintenance]
 ```
@@ -77,8 +81,8 @@ flowchart TD
 | Gate | Blocks | Criteria |
 |------|--------|----------|
 | Decisions | Package / API implementation | M0/M1 naming, SemVer, license, Dependabot, Serena baseline |
-| Preview | `2.0.0-alpha` | Correctness, DI isolation, JSON fidelity, transaction safety, cursor lifecycle |
-| GA | `2.0.0` | All M2–M8 exit criteria, Context7, skill, samples, migration docs |
+| Preview | `2.0.0-alpha` | Correctness, DI isolation, JSON fidelity, transaction safety, cursor lifecycle, failover without a host restart, indexes for runtime namespaces |
+| GA | `2.0.0` | All M2–M8 and M3.5 exit criteria, Context7, skill, samples, migration docs |
 
 ---
 
@@ -192,6 +196,24 @@ Milestone: [M3 MongoDB Production, JSON & Transactions](https://github.com/Dilco
 
 **Exit criteria:** Soft-delete/concurrency/bulk correct; both JSON stacks round-trip with type fidelity; transactions never silently chunk; budgets are estimates (no false “16 MiB total transaction” claim); provisioning is outside request hot paths.
 
+### M3.5 — Resilience and tenant provisioning
+
+Milestone: [M3.5 Resilience and Tenant Provisioning](https://github.com/Dilcore-Official/Dilcore-MongoDb/milestone/16)
+
+M3 shipped a singleton `IMongoClient` per cluster and an idempotent provisioner that walks bindings registered at startup. Two production cases are still open. A replica-set primary election must not require a host restart, and the library must not add its own reconnect or retry layer (see non-goals). Indexes declared on a binding must land on the collection the repositories actually use, including a namespace that exists only at runtime: a per-tenant database or collection, or a collection name chosen per request. The library still has no tenant type; the application supplies the namespaces.
+
+Implementation order: [#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124), then [#125](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/125), then [#126](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/126).
+
+| Issue | Work | Priority |
+|-------|------|----------|
+| [#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124) | Provisioner ignores binding-level namespace prefix resolvers, so indexes are created on a different collection than the repositories use | P0 |
+| [#125](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/125) | Survive a primary election without restarting the host; typed errors when server selection times out | P0 |
+| [#126](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/126) | Provision indexes for namespaces resolved at runtime (per-tenant and per-request collection names) | P0 |
+
+**Status (planned):** Issues filed. No implementation on `main` yet. [#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124) was found by reading the provisioner and has not been reproduced by a test.
+
+**Exit criteria:** A multi-node replica set steps the primary down and back up while the same process and the same `IMongoClient` keep serving reads and writes; a server-selection timeout returns a typed error from repositories, JSON stores, and the transaction runner; provisioning and repositories resolve the same physical collection for every binding, including a binding-level prefix resolver; declared indexes can be applied to namespaces supplied at runtime without creating indexes on first collection resolution; a missing tenant context fails closed.
+
 ### M4 — Streaming as an independent feature
 
 Milestone: [M4 Streaming](https://github.com/Dilcore-Official/Dilcore-MongoDb/milestone/5)
@@ -299,12 +321,13 @@ Not yet scoped or scheduled; not a dependency for Preview or GA. Tracked as a sp
 - [ ] M1 trust foundation and Dependabot live ([#8](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/8)–[#11](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/11))
 - [ ] M2 DI isolation suite green ([#17](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/17))
 - [ ] M3 correctness, JSON fidelity, transaction safety green ([#18](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/18), [#20](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/20), [#21](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/21))
+- [ ] M3.5 failover without a host restart, binding-prefix provisioning, and runtime namespace indexes green ([#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124)–[#126](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/126))
 - [ ] M4 cursor lifecycle / disposal green ([#25](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/25)–[#27](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/27))
 - [ ] Package builds with Source Link and validation ([#30](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/30))
 
 ### GA (`2.0.0`)
 
-- [ ] All M2–M8 acceptance criteria satisfied
+- [ ] All M2–M8 and M3.5 acceptance criteria satisfied
 - [ ] Context7 refresh works on `main` ([#40](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/40))
 - [ ] Consumer skill validated against CRUD, JSON, DI, transactions, streaming, telemetry, vector scenarios ([#42](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/42))
 - [ ] `AGENTS.md` hierarchy inheritance-safe and linted ([#41](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/41))
@@ -318,9 +341,9 @@ Not yet scoped or scheduled; not a dependency for Preview or GA. Tracked as a sp
 | Artifact | Location |
 |----------|----------|
 | Labels | `area:*`, `priority:P0/P1/P2`, `type:decision/feature/bug/docs/chore/breaking`, `roadmap`, `to-be-investigated` |
-| Milestones | [M0–M9 + Post-v2 Maintenance + M2.5 Flexible Document Entity Model + M2.6 Configurable Serialization Conventions + M10 Aspire (investigation)](https://github.com/Dilcore-Official/Dilcore-MongoDb/milestones) |
+| Milestones | [M0–M9 + Post-v2 Maintenance + M2.5 Flexible Document Entity Model + M2.6 Configurable Serialization Conventions + M3.5 Resilience and Tenant Provisioning + M10 Aspire (investigation)](https://github.com/Dilcore-Official/Dilcore-MongoDb/milestones) |
 | Project | **Dilcore MongoDB v2 Roadmap** — create/link if missing (requires `project` token scope); views: milestone roadmap, current iteration, blockers, post-v2 backlog |
-| Issues | [#2](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/2)–[#46](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/46) (roadmap-labeled); coverage verification [#46](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/46); [#59](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/59)–[#65](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/65) track the M10 Aspire investigation, M2.5 entity model, and M2.6 serialization convention work separately (not yet in the enforced coverage range) |
+| Issues | [#2](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/2)–[#46](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/46) (roadmap-labeled); coverage verification [#46](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/46); [#59](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/59)–[#65](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/65) track the M10 Aspire investigation, M2.5 entity model, and M2.6 serialization convention work separately (not yet in the enforced coverage range); [#124](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/124)–[#126](https://github.com/Dilcore-Official/Dilcore-MongoDb/issues/126) track M3.5 the same way |
 
 ### Owner actions outside automation
 
@@ -376,13 +399,14 @@ Not yet scoped or scheduled; not a dependency for Preview or GA. Tracked as a sp
 | Theme | Issues |
 |-------|--------|
 | Product / decisions | #2–#6, #12, #24, #36, #46, #54 |
-| DI / tenancy | #14–#17, #15, #54 |
+| DI / tenancy | #14–#17, #15, #54, #124, #126 |
 | Document entity model | #60–#62 |
 | Serialization conventions | #63–#65 |
 | JSON / serialization | #20 |
 | Transactions | #21 |
 | Streaming / change streams | #24–#27 |
-| MongoDB correctness / migrations | #18, #19, #22, #23 |
+| MongoDB correctness / migrations | #18, #19, #22, #23, #124, #126 |
+| Resilience / failover | #125 |
 | Observability | #32–#35, #27, #34 |
 | Vector / AI | #36–#38 |
 | Dependabot / dependencies | #10, #11, #32 |
