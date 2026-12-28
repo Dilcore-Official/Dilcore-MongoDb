@@ -140,7 +140,7 @@ jobs:
 
       - name: 📊 Merge coverage reports
         if: always()
-        uses: danielpalme/ReportGenerator-GitHub-Action@5f3701a41d14548c9b8e575a5c235230e515cbc0 # v5.6.0
+        uses: danielpalme/ReportGenerator-GitHub-Action@9535cb1281eb2ecd399e00e357c7edeaab0403a7 # v5.6.4
         with:
           reports: "TestResults/**/coverage.cobertura.xml"
           targetdir: "TestResults/coverage-merged"
@@ -168,7 +168,7 @@ jobs:
           path: code-coverage-results.md
 
       - name: ☂️ Upload to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: always()
         with:
           disable_search: true
